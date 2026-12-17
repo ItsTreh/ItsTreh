@@ -204,7 +204,7 @@ const HOUR_COLS = ["#8f7bff", "#ff6fb0", "#ffc24a", "#5ee6ff"].map(hex);
 const hourCol = h => { const f = (h / 24) * 4, k = Math.floor(f) % 4; return mix(HOUR_COLS[k], HOUR_COLS[(k + 1) % 4], f - Math.floor(f)); };
 function dialFrame(S, t, H) {
   const cam = camera([0, 3.4, 3.4], [0, 0, .12], 34, H, 290, H / 2 + 8);
-  const max = Math.max(...S.hours, 1), tris = [];
+  const max = Math.max(...S.hours, 1), tris = [], blocks = [];
   const hand = t * 2 * Math.PI;
   const ang = h => (h / 24) * 2 * Math.PI;
   const at = (r, a, y) => [r * Math.sin(a), y, -r * Math.cos(a)];
@@ -216,11 +216,16 @@ function dialFrame(S, t, H) {
     const since = ((hand - ang(h + .5)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
     const col = mix(hourCol(h), [255, 255, 255], Math.exp(-since * 2.2) * .55);
     const outline = [at(.36, a0, 0), at(.36, a1, 0), at(1.05, a1, 0), at(1.05, (a0 + a1) / 2, 0), at(1.05, a0, 0)];
-    tris.push(...prism(outline, outline.map(p => [p[0], ht, p[2]]), col, [Math.sin((a0 + a1) / 2) * .7, ht / 2, -Math.cos((a0 + a1) / 2) * .7]));
+    const ctr = [Math.sin((a0 + a1) / 2) * .7, ht / 2, -Math.cos((a0 + a1) / 2) * .7];
+    blocks.push({ ctr, tris: prism(outline, outline.map(p => [p[0], ht, p[2]]), col, ctr) });
   }
   const hb = [at(.04, hand - 1.57, 0), at(.04, hand + 1.57, 0), at(1.1, hand, 0)];
   tris.push(...prism(hb.map(p => [p[0], .01, p[2]]), hb.map(p => [p[0], .05, p[2]]), hex("#ffffff"), [0, .03, 0]));
-  const scene = render(tris, cam, { light: [-.4, .9, .5], amb: .42, dif: .7 });
+  // The plate and the hand lie under everything, so they go first; then each block whole,
+  // the farthest first. Sorting single faces let the plate's big triangles cut into the blocks.
+  const look = { light: [-.4, .9, .5], amb: .42, dif: .7 };
+  const dist = p => Math.hypot(p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]);
+  const scene = render(tris, cam, look) + blocks.sort((x, y) => dist(y.ctr) - dist(x.ctr)).map(k => render(k.tris, cam, look)).join("");
   const labels = [0, 6, 12, 18].map(h => { const [x, y] = cam.project(at(1.34, ang(h), 0)); return `<text x="${r1(x)}" y="${r1(y + 5)}" text-anchor="middle" class="u" font-size="13" font-weight="600" fill="${C.faint}">${ampm(h)}</text>`; }).join("");
   const peak = S.hours.indexOf(max), total = S.hours.reduce((a, b) => a + b, 0) || 1;
   const day = S.hours.slice(9, 17).reduce((a, b) => a + b, 0) / total, late = (S.hours.slice(22).reduce((a, b) => a + b, 0) + S.hours.slice(0, 5).reduce((a, b) => a + b, 0)) / total;
